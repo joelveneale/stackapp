@@ -2,13 +2,6 @@
 
 A mobile-first task manager and habit tracker. Priority-sorted daily view, swipe to complete, habit streaks.
 
-## Deploy to GitHub Pages
-
-1. Create a new GitHub repo (e.g. `my-stack`)
-2. Upload all files: `index.html`, `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`
-3. Go to **Settings → Pages → Source** → set to `main` branch, root `/`
-4. Your app will be live at `https://yourusername.github.io/my-stack`
-
 ## Add to Phone Home Screen
 
 ### iPhone (Safari)
@@ -25,7 +18,7 @@ A mobile-first task manager and habit tracker. Priority-sorted daily view, swipe
 - **Progress bar** — shows % done and time remaining
 - **Habits** — daily and weekly habits with streak tracking
 - **Persistent** — all data saved in browser localStorage
-- **Offline** — works without internet after first load (service worker)
+- **Offline** - works without internet after first load (service worker)
 
 ## Usage
 
