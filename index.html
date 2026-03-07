@@ -1105,10 +1105,10 @@ function escHtml(s) {
 
 init();
 
-// Register service worker
+// Register service worker — relative path works for any GitHub Pages subpath
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 </script>
