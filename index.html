@@ -30,13 +30,17 @@
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      height: 100%; background: var(--bg); color: var(--cream);
+      height: 100%;
+      height: -webkit-fill-available;
+      background: var(--bg); color: var(--cream);
       font-family: var(--sans); -webkit-tap-highlight-color: transparent;
       overscroll-behavior: none;
     }
     #app {
       max-width: 480px; margin: 0 auto;
-      min-height: 100dvh; display: flex;
+      min-height: 100vh;
+      min-height: -webkit-fill-available;
+      display: flex;
       flex-direction: column; padding-bottom: 80px;
     }
 
@@ -92,7 +96,7 @@
       border-radius: var(--radius); padding: 12px 14px;
       display: flex; align-items: center; gap: 10px;
       position: relative; overflow: hidden;
-      transition: opacity 0.3s, transform 0.3s;
+      transition: opacity 0.18s, transform 0.18s;
       touch-action: pan-y; user-select: none; -webkit-user-select: none;
     }
     .task-card.escalated { border-left: 3px solid var(--high); }
@@ -141,7 +145,7 @@
       background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 12px 14px;
       display: flex; align-items: center; gap: 10px;
-      cursor: pointer; transition: opacity 0.3s;
+      cursor: pointer; transition: opacity 0.15s;
     }
     .habit-card.full-done { opacity: 0.38; }
     .habit-icon { font-size: 1.1rem; width: 28px; text-align: center; flex-shrink: 0; }
@@ -176,7 +180,7 @@
     .progress-label { font-size: 0.78rem; font-weight: 600; color: var(--cream); }
     .progress-pct { font-family: var(--mono); font-size: 0.72rem; color: var(--amber); }
     .progress-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
-    .progress-fill { height: 100%; background: var(--amber); border-radius: 2px; transition: width 0.4s ease; }
+    .progress-fill { height: 100%; background: var(--amber); border-radius: 2px; transition: width 0.25s ease; }
     .progress-stats { display: flex; gap: 14px; margin-top: 8px; }
     .pstat { font-family: var(--mono); font-size: 0.63rem; color: var(--muted); }
     .pstat span { color: var(--cream); }
@@ -263,14 +267,14 @@
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(10,10,8,0.85);
       z-index: 200; display: flex; align-items: flex-end; padding: 16px;
-      opacity: 0; pointer-events: none; transition: opacity 0.22s;
+      opacity: 0; pointer-events: none; transition: opacity 0.12s;
     }
     .modal-backdrop.open { opacity: 1; pointer-events: all; }
     .modal {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 18px; width: 100%; max-width: 480px;
       margin: 0 auto; padding: 22px;
-      transform: translateY(40px); transition: transform 0.22s;
+      transform: translateY(28px); transition: transform 0.12s;
     }
     .modal-backdrop.open .modal { transform: translateY(0); }
     .modal h2 { font-size: 1rem; font-weight: 700; margin-bottom: 18px; color: var(--amber); }
@@ -283,21 +287,24 @@
     .form-input {
       width: 100%; background: var(--bg);
       border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px 12px; color: var(--cream);
+      padding: 13px 12px 14px; color: var(--cream);
       font-family: var(--sans); font-size: 0.92rem;
-      line-height: 1.4;
+      line-height: 1.5; overflow: visible;
       outline: none; transition: border-color 0.15s;
+      -webkit-appearance: none; appearance: none;
     }
     .form-input:focus { border-color: var(--amber-dim); }
     .form-input::placeholder { color: var(--muted); }
 
     .seg-group { display: flex; gap: 5px; }
     .seg-btn {
-      flex: 1; padding: 10px 4px; background: var(--bg);
+      flex: 1; padding: 10px 4px 11px; background: var(--bg);
       border: 1px solid var(--border); border-radius: 8px;
       color: var(--muted); font-family: var(--sans);
-      font-size: 0.78rem; font-weight: 600; line-height: 1.4;
-      cursor: pointer; transition: all 0.15s; text-align: center;
+      font-size: 0.78rem; font-weight: 600; line-height: 1.5;
+      cursor: pointer; transition: background 0.1s, border-color 0.1s, color 0.1s;
+      text-align: center; overflow: visible;
+      -webkit-appearance: none; appearance: none;
     }
     .seg-btn.active.low    { color: var(--low);   background: rgba(74,124,89,0.15);   border-color: var(--low); }
     .seg-btn.active.med    { color: var(--med);   background: rgba(196,124,42,0.15);  border-color: var(--med); }
@@ -695,7 +702,10 @@
       G('tab-' + t).classList.toggle('active', t === tab);
       G('view-' + t).classList.toggle('active', t === tab);
     });
+    if (tab === 'today')    renderToday();
     if (tab === 'forecast') renderForecast();
+    if (tab === 'habits')   renderHabits();
+    if (tab === 'tasks')    renderBacklog();
   }
 
   // ── SORTED TASKS ──
@@ -969,7 +979,21 @@
     list.innerHTML = html;
   }
 
-  function render() { renderToday(); renderHabits(); renderBacklog(); }
+  function render() {
+    // Only render the active tab immediately; others render when switched to
+    var active = 'today';
+    var tabs = ['today', 'forecast', 'habits', 'tasks'];
+    for (var ti = 0; ti < tabs.length; ti++) {
+      if (G('view-' + tabs[ti]).classList.contains('active')) { active = tabs[ti]; break; }
+    }
+    if (active === 'today')    { renderToday(); }
+    if (active === 'forecast') { renderForecast(); }
+    if (active === 'habits')   { renderHabits(); }
+    if (active === 'tasks')    { renderBacklog(); }
+    // Always mark other tabs as dirty so they re-render on next switch
+    _dirty = true;
+  }
+  var _dirty = false;
 
   // ── SWIPE ──
   function attachSwipe() {
@@ -1066,7 +1090,7 @@
     G('inputTitle').value = '';
     pickTime(30); pickPri('med'); pickFreq('daily');
     G('addModal').classList.add('open');
-    setTimeout(function () { G('inputTitle').focus(); }, 280);
+    setTimeout(function () { G('inputTitle').focus(); }, 130);
   }
   function closeAdd() { G('addModal').classList.remove('open'); }
 
@@ -1132,8 +1156,11 @@
       if (editingFreq === 'xweek') h.xweek = editingXweek;
       state.habits.push(h);
     }
-    saveState(); closeAdd(); render();
-    switchTab(modalMode === 'habit' ? 'habits' : 'today');
+    saveState(); closeAdd();
+    setTimeout(function() {
+      render();
+      switchTab(modalMode === 'habit' ? 'habits' : 'today');
+    }, 60);
   }
 
   // ── MANAGE ──
