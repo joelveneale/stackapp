@@ -551,6 +551,15 @@
     .badge-low  { color: var(--low); border-color: var(--low); }
     .badge-med  { color: var(--med); border-color: var(--med); }
     .badge-high { color: var(--high); border-color: var(--high); }
+
+    /* escalated tasks get a subtle warm left border */
+    .task-card.escalated {
+      border-left: 3px solid var(--high);
+    }
+    .flame {
+      font-size: 0.75rem;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -713,20 +722,24 @@ function todayKey() {
 function checkReset() {
   const tk = todayKey();
   if (state.lastReset !== tk) {
-    // Reset daily task completions
+    // Tasks ROLL OVER — todayDone clears so incomplete tasks reappear.
+    // Completed tasks remain in state.tasks but won't show as done (they
+    // stay ticked off — user must delete to remove from backlog).
+    // Actually: completed tasks should be REMOVED from tasks list on new day.
+    state.tasks = state.tasks.filter(t => !state.todayDone[t.id]);
     state.todayDone = {};
-    // Reset daily habits but keep weekly unless it's Monday
+
+    // Reset daily habits; keep weekly if done within last 7 days
     const habitDone = {};
-    const day = new Date().getDay(); // 0=Sun, 1=Mon
     state.habits.forEach(h => {
       if (h.freq === 'weekly' && state.habitDone[h.id]) {
-        // keep weekly if done this week
         const doneDate = state.habitDone[h.id + '_date'];
         if (doneDate) {
-          const done = new Date(doneDate);
-          const now = new Date();
-          const diffDays = Math.floor((now - done) / 86400000);
-          if (diffDays < 7) habitDone[h.id] = true;
+          const diffDays = Math.floor((Date.now() - new Date(doneDate)) / 86400000);
+          if (diffDays < 7) {
+            habitDone[h.id] = true;
+            habitDone[h.id + '_date'] = state.habitDone[h.id + '_date'];
+          }
         }
       }
     });
@@ -734,6 +747,31 @@ function checkReset() {
     state.lastReset = tk;
     saveState();
   }
+}
+
+// ── PRIORITY ESCALATION ──
+// low  → med after 3 days overdue, high after 7
+// med  → high after 4 days overdue
+const ESCALATE = { low: { toMed: 3, toHigh: 7 }, med: { toHigh: 4 } };
+
+function taskAgeDays(task) {
+  return Math.floor((Date.now() - new Date(task.created)) / 86400000);
+}
+
+function effectivePriority(task) {
+  const age = taskAgeDays(task);
+  if (task.priority === 'low') {
+    if (age >= ESCALATE.low.toHigh) return 'high';
+    if (age >= ESCALATE.low.toMed)  return 'med';
+  }
+  if (task.priority === 'med') {
+    if (age >= ESCALATE.med.toHigh) return 'high';
+  }
+  return task.priority;
+}
+
+function isEscalated(task) {
+  return effectivePriority(task) !== task.priority;
 }
 
 // ── INIT ──
@@ -772,7 +810,11 @@ function render() {
 
 function sortedTodayTasks() {
   const order = {high:0, med:1, low:2};
-  return [...state.tasks].sort((a,b) => order[a.priority] - order[b.priority]);
+  return [...state.tasks].sort((a,b) => {
+    const pa = order[effectivePriority(a)], pb = order[effectivePriority(b)];
+    if (pa !== pb) return pa - pb;
+    return new Date(a.created) - new Date(b.created);
+  });
 }
 
 function renderToday() {
@@ -817,18 +859,39 @@ function renderToday() {
 }
 
 function taskCard(t, done) {
-  return `<div class="task-card ${done?'done':''}" id="card-${t.id}" data-id="${t.id}">
-    <div class="priority-pip pip-${t.priority}"></div>
+  const ep = effectivePriority(t);
+  const escalated = ep !== t.priority;
+  const age = taskAgeDays(t);
+  const ageLabel = age === 0 ? 'today' : age === 1 ? '1 day' : age + ' days';
+  const flame = escalated ? '🔥' : '';
+  const daysUntilNext = nextEscalationDays(t);
+  const escalationHint = !escalated && daysUntilNext !== null
+    ? `<span title="escalates in ${daysUntilNext}d">·${daysUntilNext}d</span>` : '';
+  return \`<div class="task-card \${done?'done':''} \${escalated?'escalated':''}" id="card-\${t.id}" data-id="\${t.id}">
+    <div class="priority-pip pip-\${ep}"></div>
     <div class="task-body">
-      <div class="task-title">${escHtml(t.title)}</div>
+      <div class="task-title">\${escHtml(t.title)}\${flame ? ' <span class="flame">'+flame+'</span>' : ''}</div>
       <div class="task-meta">
-        <span>${formatMins(t.time)}</span>
-        <span class="badge badge-${t.priority}">${t.priority}</span>
+        <span>\${formatMins(t.time)}</span>
+        <span class="badge badge-\${ep}">\${escalated ? t.priority+'→'+ep : ep}</span>
+        <span>\${ageLabel}\${escalationHint}</span>
       </div>
     </div>
-    <button class="check-btn" onclick="toggleTask('${t.id}')">${done?'✓':''}</button>
+    <button class="check-btn" onclick="toggleTask('\${t.id}')">\${done?'✓':''}</button>
     <div class="swipe-action">✓</div>
-  </div>`;
+  </div>\`;
+}
+
+function nextEscalationDays(task) {
+  const age = taskAgeDays(task);
+  if (task.priority === 'low') {
+    if (age < ESCALATE.low.toMed) return ESCALATE.low.toMed - age;
+    if (age < ESCALATE.low.toHigh) return ESCALATE.low.toHigh - age;
+  }
+  if (task.priority === 'med') {
+    if (age < ESCALATE.med.toHigh) return ESCALATE.med.toHigh - age;
+  }
+  return null;
 }
 
 function renderHabits() {
@@ -866,14 +929,23 @@ function renderBacklog() {
   } else {
     const order = {high:0,med:1,low:2};
     const sorted = [...state.tasks].sort((a,b) => order[a.priority]-order[b.priority]);
-    list.innerHTML = sorted.map(t => `
-      <div class="task-card" style="cursor:default">
-        <div class="priority-pip pip-${t.priority}"></div>
+    list.innerHTML = sorted.map(t => {
+      const ep = effectivePriority(t);
+      const escalated = ep !== t.priority;
+      const age = taskAgeDays(t);
+      const ageLabel = age === 0 ? 'today' : age === 1 ? '1 day' : age + ' days';
+      return `<div class="task-card ${escalated?'escalated':''}" style="cursor:default">
+        <div class="priority-pip pip-${ep}"></div>
         <div class="task-body">
-          <div class="task-title">${escHtml(t.title)}</div>
-          <div class="task-meta"><span>${formatMins(t.time)}</span><span class="badge badge-${t.priority}">${t.priority}</span></div>
+          <div class="task-title">${escHtml(t.title)}${escalated?' <span class="flame">🔥</span>':''}</div>
+          <div class="task-meta">
+            <span>${formatMins(t.time)}</span>
+            <span class="badge badge-${ep}">${escalated ? t.priority+'→'+ep : ep}</span>
+            <span>${ageLabel}</span>
+          </div>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 }
 
@@ -1033,13 +1105,17 @@ function closeManage() {
 function renderManage() {
   const mt = document.getElementById('manage-tasks');
   mt.innerHTML = state.tasks.length
-    ? state.tasks.map(t => `
-      <div class="manage-item">
-        <div class="priority-pip pip-${t.priority}" style="flex-shrink:0"></div>
-        <div class="item-label">${escHtml(t.title)}</div>
-        <div class="item-meta">${formatMins(t.time)}</div>
-        <button class="del-btn" onclick="deleteTask('${t.id}')">✕</button>
-      </div>`).join('')
+    ? state.tasks.map(t => {
+        const ep = effectivePriority(t);
+        const age = taskAgeDays(t);
+        const ageStr = age === 0 ? 'today' : age+'d';
+        return `<div class="manage-item">
+          <div class="priority-pip pip-${ep}" style="flex-shrink:0"></div>
+          <div class="item-label">${escHtml(t.title)}</div>
+          <div class="item-meta">${formatMins(t.time)} · ${ageStr}</div>
+          <button class="del-btn" onclick="deleteTask('${t.id}')">✕</button>
+        </div>`;
+      }).join('')
     : `<div style="color:var(--muted);font-size:0.85rem;padding:8px 0">No tasks</div>`;
 
   const mh = document.getElementById('manage-habits');
