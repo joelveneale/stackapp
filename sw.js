@@ -1,4 +1,4 @@
-const CACHE = 'stack-v3';
+const CACHE = 'stack-v4';
 const ASSETS = ['./', './index.html', './manifest.json', './sw.js'];
 
 self.addEventListener('install', e => {
